@@ -132,33 +132,34 @@ class GuardReportCliTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.ledger = os.path.join(self.tmp.name, "ledger.jsonl")
 
+    def run_report(self, *extra):
+        out = io.StringIO()
+        with patch("spendtab.team.datetime") as dt, redirect_stdout(out):
+            dt.now.return_value = NOW
+            code = main(["guard", "report", "--ledger", self.ledger, *extra])
+        return code, out.getvalue()
+
     def test_report_json(self):
         append_event(event("s1", 2.0, delta=2.0), self.ledger)
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = main(["guard", "report", "--ledger", self.ledger, "--json"])
+        code, output = self.run_report("--json")
         self.assertEqual(code, 0)
-        payload = json.loads(out.getvalue())
+        payload = json.loads(output)
         self.assertAlmostEqual(payload["totals"]["cost_usd"], 2.0)
         self.assertEqual(payload["by_dev"][0]["name"], "alice")
 
     def test_report_text(self):
         append_event(event("s1", 2.0, delta=2.0), self.ledger)
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = main(["guard", "report", "--ledger", self.ledger])
+        code, output = self.run_report()
         self.assertEqual(code, 0)
-        self.assertIn("SpendTab guard ledger", out.getvalue())
+        self.assertIn("SpendTab guard ledger", output)
 
     def test_report_csv(self):
         import csv
 
         append_event(event("s1", 2.0, delta=2.0), self.ledger)
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = main(["guard", "report", "--ledger", self.ledger, "--csv"])
+        code, output = self.run_report("--csv")
         self.assertEqual(code, 0)
-        rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+        rows = list(csv.DictReader(io.StringIO(output)))
         self.assertTrue(rows)
         dev_rows = [r for r in rows if r["dimension"] == "dev"]
         self.assertEqual(dev_rows[0]["name"], "alice")
